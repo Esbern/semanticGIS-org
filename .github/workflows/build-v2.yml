@@ -1,0 +1,103 @@
+name: Build v2 (does not publish)
+
+# A trial of the v2 site built on GitHub: the converter (private repo) turns the vault into the v2 content, Quartz builds it.
+# It has no right to publish: the live site is built by deploy-pages.yml only.
+# This repository's logs are public, so the converter's output is not shown here; run converter/run.sh locally to see it.
+on:
+  push:
+    branches: [v2-route]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-v2
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Site (Quartz)
+        uses: actions/checkout@v7
+        with:
+          path: v2site
+          persist-credentials: false
+
+      - name: Vault (40 SemanticGIS only)
+        uses: actions/checkout@v7
+        with:
+          repository: Esbern/work-projects
+          token: ${{ secrets.WORK_PROJECTS_PAT }}
+          path: _vault
+          persist-credentials: false
+          sparse-checkout: |
+            40 SemanticGIS
+
+      - name: v2 notes and converter
+        uses: actions/checkout@v7
+        with:
+          repository: Esbern/semanticGIS-data-v2
+          token: ${{ secrets.WORK_PROJECTS_PAT }}
+          path: _sandbox
+          persist-credentials: false
+
+      - name: Code and catalogue tables
+        uses: actions/checkout@v7
+        with:
+          repository: Esbern/semanticGIS-code
+          token: ${{ secrets.SEMANTICGIS_CODE_PAT }}
+          path: _code
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # The converter expects the folders as on the author's computer.
+      - name: Convert the vault to v2
+        run: |
+          D="$HOME/My Documents"; L="$HOME/local_dev/SemanticGIS"; mkdir -p "$D" "$L"
+          mv _vault "$D/work-projects"; mv _sandbox "$D/SemanticGIS Data v2"; mv _code "$L/commen"
+          ln -s "$D/SemanticGIS Data v2/share-metadata" "$L/ruc-share"
+          python3 -m venv "$L/v2-venv"; "$L/v2-venv/bin/pip" install --quiet PyYAML==6.0.4
+          (cd "$L/commen" && npm ci --silent)
+          if sh "$D/SemanticGIS Data v2/converter/run.sh" > "$RUNNER_TEMP/converter.log" 2>&1; then tail -1 "$RUNNER_TEMP/converter.log"
+          else echo "::error::The converter stopped ($(grep -oE '^[A-Za-z]+(Error|Exception)' "$RUNNER_TEMP/converter.log" | tail -1)). Run converter/run.sh locally to see why."; exit 1; fi
+
+      - name: Build the site
+        run: |
+          D="$HOME/My Documents/SemanticGIS Data v2"; S="$GITHUB_WORKSPACE/v2site"
+          sh "$D/converter/site_prepare.sh" "$S" "$HOME/local_dev/SemanticGIS/v2-build"
+          cd "$S"; npm ci; npx quartz plugin install --from-config
+          npx quartz build
+          sh "$D/converter/site_finish.sh" "$S"
+
+      - name: Set up micromamba for the JupyterLite build
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: jupyterlite-build
+          create-args: >-
+            python=3.12 pip jupyterlite-core=0.8.7 jupyterlite-xeus=6.0.0 jupyter_server
+          init-shell: bash
+          cache-environment: true
+
+      - name: Build the JupyterLite site
+        working-directory: v2site/jupyterlite
+        shell: bash -el {0}
+        run: |
+          export PATH="$(dirname "$MAMBA_EXE"):$PATH"
+          pip install --quiet "jupytergis-lite==0.18.1"
+          jupyter lite build --contents content \
+            --output-dir ../public/the-technology-stack/processing-environments/jupytergis/lite
+          test -f ../public/the-technology-stack/processing-environments/jupytergis/lite/xeus/kernels.json
+
+      - name: Keep the result for comparison
+        uses: actions/upload-artifact@v7
+        with:
+          name: v2-site
+          path: v2site/public
+          retention-days: 3
+          include-hidden-files: true
