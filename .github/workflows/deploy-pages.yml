@@ -1,5 +1,9 @@
 name: Deploy Quartz site to GitHub Pages
 
+# Which site goes live: the repository variable SITE_VERSION (Settings > Secrets and variables > Actions > Variables).
+#   v2            the v2 site
+#   anything else the v1 site, as before
+# Change it, then run this workflow. Going back is the same.
 on:
   push:
     branches:
@@ -21,6 +25,7 @@ concurrency:
 
 jobs:
   build:
+    if: vars.SITE_VERSION != 'v2'
     runs-on: ubuntu-22.04
     env:
       # The build guard below runs only when this secret exists (a token that can read
@@ -114,8 +119,55 @@ jobs:
         with:
           path: public
 
+  build-v2:
+    if: vars.SITE_VERSION == 'v2'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Site (Quartz)
+        uses: actions/checkout@v7
+        with:
+          path: v2site
+          persist-credentials: false
+
+      - name: Vault (40 SemanticGIS only)
+        uses: actions/checkout@v7
+        with:
+          repository: Esbern/work-projects
+          token: ${{ secrets.WORK_PROJECTS_PAT }}
+          path: _vault
+          persist-credentials: false
+          sparse-checkout: |
+            40 SemanticGIS
+
+      - name: v2 notes and converter
+        uses: actions/checkout@v7
+        with:
+          repository: Esbern/semanticGIS-data-v2
+          token: ${{ secrets.WORK_PROJECTS_PAT }}
+          path: _sandbox
+          persist-credentials: false
+
+      - name: Code and catalogue tables
+        uses: actions/checkout@v7
+        with:
+          repository: Esbern/semanticGIS-code
+          token: ${{ secrets.SEMANTICGIS_CODE_PAT }}
+          path: _code
+          persist-credentials: false
+
+      - name: Build the v2 site
+        uses: ./v2site/.github/actions/build-v2
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: v2site/public
+
+  # One of the two builds is always skipped; publish when the other succeeded.
   deploy:
-    needs: build
+    needs: [build, build-v2]
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build-v2.result == 'success') }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
