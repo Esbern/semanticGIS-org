@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: build-v2
-  cancel-in-progress: true
+  cancel-in-progress: false   # a late timed run waits for a trial already running instead of cancelling it
 
 jobs:
   build:
