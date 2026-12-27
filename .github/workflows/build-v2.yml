@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    if: vars.SITE_VERSION != 'v2' # after the switch the live deploy does this
+    if: vars.SITE_VERSION != 'v2' || github.event_name == 'workflow_dispatch' # after the switch the live deploy does this; started by hand it still tests a branch without publishing
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
