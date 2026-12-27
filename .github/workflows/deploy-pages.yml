@@ -94,7 +94,7 @@ jobs:
 
       # --- JupyterLite with JupyterGIS: Python in the browser for students (source in jupyterlite/). ---
       - name: Set up micromamba for the JupyterLite build
-        uses: mamba-org/setup-micromamba@v2
+        uses: mamba-org/setup-micromamba@v3
         with:
           environment-name: jupyterlite-build
           create-args: >-

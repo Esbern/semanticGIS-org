@@ -33,7 +33,7 @@ runs:
         sh "$D/converter/site_finish.sh" "$S"
 
     - name: Set up micromamba for the JupyterLite build
-      uses: mamba-org/setup-micromamba@v2
+      uses: mamba-org/setup-micromamba@v3
       with:
         environment-name: jupyterlite-build
         create-args: >-
