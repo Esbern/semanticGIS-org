@@ -140,15 +140,7 @@ jobs:
           sparse-checkout: |
             40 SemanticGIS
 
-      - name: v2 notes and converter
-        uses: actions/checkout@v7
-        with:
-          repository: Esbern/semanticGIS-data-v2
-          token: ${{ secrets.WORK_PROJECTS_PAT }}
-          path: _sandbox
-          persist-credentials: false
-
-      - name: Code and catalogue tables
+      - name: Code, converter and catalogue tables
         uses: actions/checkout@v7
         with:
           repository: Esbern/semanticGIS-code
